@@ -1,12 +1,14 @@
 import streamlit as st
-from ai_ocena import analizuj_cv
+import requests
+
+API_URL = "http://127.0.0.1:8000/analizuj"
 
 st.set_page_config(page_title="AI Recruiter", layout="wide")
 st.title("AI Recruiter – Analiza i ocena CV")
 
 with st.sidebar:
     st.header("Konfiguracja")
-    api_key = st.text_input("Token GitHub Models (ghp_...)", type="password")
+    api_key = st.text_input("Klucz API (Groq gsk_...)", type="password")
 
 col_input1, col_input2 = st.columns(2)
 with col_input1:
@@ -26,50 +28,60 @@ if st.button("Oceń kandydata", type="primary"):
     if not api_key or not wymagania.strip() or not tekst_cv.strip():
         st.error("Uzupełnij token API, wymagania oraz treść CV.")
     else:
-        with st.spinner("Analizuję CV..."):
+        with st.spinner("Wysyłam dane do API i analizuję CV..."):
             try:
-                wynik = analizuj_cv(tekst_cv, wymagania, api_key)
+                payload = {
+                    "tekst_cv": tekst_cv,
+                    "wymagania": wymagania,
+                    "api_key": api_key,
+                }
+                response = requests.post(API_URL, json=payload, timeout=60)
 
-                st.divider()
-
-                # Punkt 5 i 6 MVP: wynik końcowy + kategoryzacja
-                kategoria = wynik["kategoria"]
-                procent = wynik["wynik_koncowy"]
-
-                if kategoria == "Rekomendowany":
-                    st.success(f"### Wynik końcowy: {procent}% — 🟢 {kategoria} (75–100%)")
-                elif kategoria == "Częściowy match":
-                    st.warning(f"### Wynik końcowy: {procent}% — 🟡 {kategoria} (50–74%)")
+                if response.status_code != 200:
+                    blad = response.json().get("detail", response.text)
+                    st.error(f"Błąd API ({response.status_code}): {blad}")
                 else:
-                    st.error(f"### Wynik końcowy: {procent}% — 🔴 {kategoria} (0–49%)")
+                    wynik = response.json()
 
-                # Rozbicie punktacji na 4 kategorie (Punkt 5 MVP)
-                st.write("**Punktacja w poszczególnych kategoriach:**")
-                cols_wagi = st.columns(4)
-                for idx, (nazwa_kat, punkty) in enumerate(wynik["oceny_czastkowe"].items()):
-                    cols_wagi[idx].metric(label=nazwa_kat, value=f"{punkty}/100")
+                    st.divider()
 
-                st.divider()
+                    kategoria = wynik["kategoria"]
+                    procent = wynik["wynik_koncowy"]
 
-                # Punkt 7 MVP: widok Gap Analysis
-                st.subheader("Gap Analysis (Spełnione vs Brakujące wymagania)")
-                col_gap1, col_gap2 = st.columns(2)
-
-                with col_gap1:
-                    st.success("✅ Spełnione wymagania")
-                    if wynik["spelnione_wymagania"]:
-                        for item in wynik["spelnione_wymagania"]:
-                            st.write(f"- {item}")
+                    if kategoria == "Rekomendowany":
+                        st.success(f"### Wynik końcowy: {procent}% — 🟢 {kategoria} (75–100%)")
+                    elif kategoria == "Częściowy match":
+                        st.warning(f"### Wynik końcowy: {procent}% — 🟡 {kategoria} (50–74%)")
                     else:
-                        st.write("Brak spełnionych wymagań.")
+                        st.error(f"### Wynik końcowy: {procent}% — 🔴 {kategoria} (0–49%)")
 
-                with col_gap2:
-                    st.warning("❌ Brakujące wymagania")
-                    if wynik["brakujace_wymagania"]:
-                        for item in wynik["brakujace_wymagania"]:
-                            st.write(f"- {item}")
-                    else:
-                        st.write("Brak brakujących wymagań.")
+                    st.write("**Punktacja w poszczególnych kategoriach:**")
+                    cols_wagi = st.columns(4)
+                    for idx, (nazwa_kat, punkty) in enumerate(wynik["oceny_czastkowe"].items()):
+                        cols_wagi[idx].metric(label=nazwa_kat, value=f"{punkty}/100")
 
+                    st.divider()
+
+                    st.subheader("Gap Analysis (Spełnione vs Brakujące wymagania)")
+                    col_gap1, col_gap2 = st.columns(2)
+
+                    with col_gap1:
+                        st.success("✅ Spełnione wymagania")
+                        if wynik["spelnione_wymagania"]:
+                            for item in wynik["spelnione_wymagania"]:
+                                st.write(f"- {item}")
+                        else:
+                            st.write("Brak spełnionych wymagań.")
+
+                    with col_gap2:
+                        st.warning("❌ Brakujące wymagania")
+                        if wynik["brakujace_wymagania"]:
+                            for item in wynik["brakujace_wymagania"]:
+                                st.write(f"- {item}")
+                        else:
+                            st.write("Brak brakujących wymagań.")
+
+            except requests.exceptions.ConnectionError:
+                st.error("Nie można połączyć się z serwerem FastAPI. Upewnij się, że backend działa na porcie 8000.")
             except Exception as e:
                 st.error(f"Wystąpił błąd: {e}")

@@ -3,4 +3,7 @@ Aplikacja wspierająca dział HR w procesie rekrutacji poprzez wykorzystanie mod
 
 ## Uruchomienie lokalne
 1. `pip install -r requirements.txt`
-2. `streamlit run app.py`
+Terminal 1 - uruchomienie backendu
+2. `python3 -m uvicorn main:app --reload'
+Terminal 2 - uruchomienie frontendu
+3. `python3 -m streamlit run app.py'

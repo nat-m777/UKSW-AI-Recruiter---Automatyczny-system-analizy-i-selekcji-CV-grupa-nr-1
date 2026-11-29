@@ -2,3 +2,7 @@ streamlit
 langchain-openai
 pymupdf
 pydantic
+psycopg[binary]
+fastapi
+uvicorn
+requests
