@@ -1,10 +1,26 @@
+
 import streamlit as st
 import requests
 
 API_URL = "http://127.0.0.1:8000/analizuj"
 
+from ai_ocena import analizuj_cv
+from obsluga_cv import sprawdz_i_odczytaj_cv
+
 st.set_page_config(page_title="AI Recruiter", layout="wide")
+
+if "notatka_cv" not in st.session_state:
+    st.session_state.notatka_cv = ""
+
 st.title("AI Recruiter – Analiza i ocena CV")
+
+st.subheader("Notatka rekrutera")
+st.text_area(
+    "Twoja notatka do aktualnego CV:",
+    placeholder="Np. Zaprosić na rozmowę, sprawdzić znajomość SQL...",
+    key="notatka_cv"
+)
+
 
 with st.sidebar:
     st.header("Konfiguracja")
@@ -17,12 +33,29 @@ with col_input1:
         height=200,
         placeholder="Np. Python, SQL, 2 lata doświadczenia, wykształcenie wyższe, komunikatywność.",
     )
+
 with col_input2:
     tekst_cv = st.text_area(
         "Treść CV kandydata:",
         height=200,
         placeholder="Wklej treść CV kandydata do analizy...",
     )
+
+    plik_cv = st.file_uploader(
+        "Lub wgraj CV w formacie PDF:",
+        type=["pdf"]
+    )
+
+    if plik_cv is not None:
+        odczytany_tekst, blad = sprawdz_i_odczytaj_cv(plik_cv)
+
+        if blad:
+            st.error(blad)
+        else:
+            tekst_cv = odczytany_tekst
+            st.success("CV zostało poprawnie wczytane!")
+
+
 
 if st.button("Oceń kandydata", type="primary"):
     if not api_key or not wymagania.strip() or not tekst_cv.strip():
