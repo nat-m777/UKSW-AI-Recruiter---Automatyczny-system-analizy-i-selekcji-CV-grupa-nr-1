@@ -6,25 +6,6 @@ from database import init_db, get_db, Stanowisko, AplikacjaCV
 
 app = FastAPI(title="AI Recruiter API")
 
-class ZapytanieCV(BaseModel):
-    tekst_cv: str
-    wymagania: str
-    api_key: str
-
-@app.post("/analizuj")
-def endpoint_analizuj_cv(dane: ZapytanieCV):
-    if not dane.api_key.strip() or not dane.wymagania.strip() or not dane.tekst_cv.strip():
-        raise HTTPException(status_code=400, detail="Uzupełnij token API, wymagania oraz treść CV.")
-    
-    try:
-        return analizuj_cv(
-            tekst_cv=dane.tekst_cv,
-            wymagania=dane.wymagania,
-            api_key=dane.api_key
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
 
 @app.on_event("startup")
 def on_startup():
@@ -51,8 +32,7 @@ class AnalizaCVRequest(BaseModel):
     notatka: str = ""
 
 
-#endpointy stanowisk
-
+# endpointy stanowisk
 @app.post("/stanowiska")
 def dodaj_stanowisko(dane: StanowiskoCreate, db: Session = Depends(get_db)):
     nowe_stanowisko = Stanowisko(nazwa=dane.nazwa, wymagania=dane.wymagania)
@@ -68,7 +48,6 @@ def pobierz_stanowiska(db: Session = Depends(get_db)):
 
 
 # endpointy cv i dopasowania
-
 @app.post("/analizuj")
 def analizuj_i_zapisz_cv(dane: AnalizaCVRequest, db: Session = Depends(get_db)):
     if not dane.api_key.strip() or not dane.tekst_cv.strip() or not dane.nazwa_kandydata.strip():
