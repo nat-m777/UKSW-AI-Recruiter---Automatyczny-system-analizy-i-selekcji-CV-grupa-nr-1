@@ -1,12 +1,14 @@
 import os
+import getpass
 from datetime import datetime
 from sqlalchemy import create_engine, Column, Integer, String, Text, Float, JSON, DateTime, ForeignKey
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
-# Ustaw swój login, hasło, host i nazwę bazy danych PostgreSQL
+DOMYSLNY_USER = getpass.getuser()
+
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432/ai_recruiter"
+    f"postgresql://{DOMYSLNY_USER}@localhost:5432/ai_recruiter"
 )
 
 engine = create_engine(DATABASE_URL)

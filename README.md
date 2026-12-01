@@ -7,8 +7,16 @@ Aplikacja wspierająca dział HR w procesie rekrutacji poprzez wykorzystanie mod
 1. **Instalacja zależności:**
    `python3 -m pip install -r requirements.txt`
 
-2. **Uruchomienie backendu (Terminal 1):**
-   `python3 -m uvicorn main:app --reload`
+2. **Przygotowanie bazy PostgreSQL (jednorazowo):**
+   * Uruchom serwer PostgreSQL (np. na macOS: `brew services start postgresql@18`).
+   * Utwórz pustą bazę danych: `createdb ai_recruiter`
+   * *(Opcjonalnie)* Jeśli używasz innych danych logowania niż domyślny użytkownik systemowy, ustaw zmienną środowiskową:
+     `export DATABASE_URL="postgresql://uzytkownik:haslo@localhost:5432/ai_recruiter"`
 
-3. **Uruchomienie frontendu (Terminal 2):**
+3. **Uruchomienie backendu (Terminal 1):**
+   `python3 -m uvicorn main:app --reload`
+   *(Dokumentacja API dostępna pod `http://127.0.0.1:8000/docs`)*
+
+4. **Uruchomienie frontendu (Terminal 2):**
    `python3 -m streamlit run app.py`
+   *(Interfejs dostępny pod `http://localhost:8501`)*
