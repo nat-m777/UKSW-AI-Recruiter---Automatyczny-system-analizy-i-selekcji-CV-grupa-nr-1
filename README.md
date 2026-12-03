@@ -20,3 +20,11 @@ Aplikacja wspierająca dział HR w procesie rekrutacji poprzez wykorzystanie mod
 4. **Uruchomienie frontendu (Terminal 2):**
    `python3 -m streamlit run app.py`
    *(Interfejs dostępny pod `http://localhost:8501`)*
+
+5. **Konfiguracja klucza API:**
+   Aplikacja wykorzystuje do oceny CV model językowy udostępniany przez GroqCloud.
+   Aby uzyskać wymagany klucz należy:
+   a) Zarejestrować lub zalogować się na https://console.groq.com/home
+   b) Przejść do zakładki **API Keys** i kliknąć **Create API Key**
+   c) Skopiować wygenerowany klucz i wkleić go w polu **Klucz API** w panelu bocznym aplikacji
+
