@@ -141,8 +141,46 @@ with tab_ocena:
         st.divider()
         st.subheader(f"Zapisane CV i dopasowania dla stanowiska: {wybrane_stanowisko['nazwa']}")
 
-        resp_aplikacje = requests.get(f"{API_URL}/stanowiska/{wybrane_stanowisko['id']}/aplikacje", timeout=10)
+        # Panel filtrowania i sortowania kandydatów
+        col_f1, col_f2, col_f3 = st.columns([2, 2, 2])
+        with col_f1:
+            opcja_sortowania = st.selectbox(
+                "Sortuj według dopasowania:",
+                options=["Od najlepszego do najgorszego", "Od najgorszego do najlepszego"],
+                key="sortowanie_kandydatow"
+            )
+        with col_f2:
+            filtr_kategoria = st.selectbox(
+                "Filtruj po kategorii:",
+                options=["Wszystkie", "Rekomendowany", "Częściowy match", "Niedopasowany"],
+                key="filtr_kategorii"
+            )
+        with col_f3:
+            min_procent = st.slider(
+                "Minimalny wynik dopasowania (%):",
+                min_value=0,
+                max_value=100,
+                value=0,
+                step=5,
+                key="filtr_min_wynik"
+            )
+
+        resp_aplikacje = requests.get(
+            f"{API_URL}/stanowiska/{wybrane_stanowisko['id']}/aplikacje",
+            timeout=10
+        )
         aplikacje = resp_aplikacje.json() if resp_aplikacje.status_code == 200 else []
+
+        # Filtrowanie po minimalnym wyniku i kategorii
+        aplikacje = [
+            a for a in aplikacje
+            if float(a["wynik_koncowy"]) >= min_procent
+            and (filtr_kategoria == "Wszystkie" or a["kategoria"] == filtr_kategoria)
+        ]
+
+        # Sortowanie według wyniku dopasowania
+        odwrotnie = (opcja_sortowania == "Od najlepszego do najgorszego")
+        aplikacje.sort(key=lambda x: float(x["wynik_koncowy"]), reverse=odwrotnie)
 
         if not aplikacje:
             st.info("Brak ocenionych CV dla tego stanowiska.")
@@ -152,7 +190,7 @@ with tab_ocena:
                 procent = wynik["wynik_koncowy"]
                 ikona = "🟢" if kategoria == "Rekomendowany" else ("🟡" if kategoria == "Częściowy match" else "🔴")
 
-                with st.expander(f"{ikona} {wynik['nazwa_kandydata']} — {procent}% ({kategoria})", expanded=True):
+                with st.expander(f"{ikona} {wynik['nazwa_kandydata']} — {procent}% ({kategoria})", expanded=False):
                     # Tutaj wklejony Wasz oryginalny blok wyświetlania wyników:
                     if kategoria == "Rekomendowany":
                         st.success(f"### Wynik końcowy: {procent}% — 🟢 {kategoria} (75–100%)")

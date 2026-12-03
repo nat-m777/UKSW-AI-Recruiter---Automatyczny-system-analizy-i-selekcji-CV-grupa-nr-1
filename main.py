@@ -3,6 +3,7 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 from ai_ocena import analizuj_cv
 from database import init_db, get_db, Stanowisko, AplikacjaCV
+from typing import Optional
 
 app = FastAPI(title="AI Recruiter API")
 
@@ -76,7 +77,6 @@ def analizuj_i_zapisz_cv(dane: AnalizaCVRequest, db: Session = Depends(get_db)):
         oceny_czastkowe=wynik["oceny_czastkowe"],
         spelnione_wymagania=wynik["spelnione_wymagania"],
         brakujace_wymagania=wynik["brakujace_wymagania"],
-        notatka=dane.notatka.strip(),
     )
     db.add(nowa_aplikacja)
     db.commit()
@@ -84,15 +84,6 @@ def analizuj_i_zapisz_cv(dane: AnalizaCVRequest, db: Session = Depends(get_db)):
 
     return nowa_aplikacja
 
-
-@app.get("/stanowiska/{stanowisko_id}/aplikacje")
-def pobierz_aplikacje_dla_stanowiska(stanowisko_id: int, db: Session = Depends(get_db)):
-    return (
-        db.query(AplikacjaCV)
-        .filter(AplikacjaCV.stanowisko_id == stanowisko_id)
-        .order_by(AplikacjaCV.wynik_koncowy.desc())
-        .all()
-    )
 
 @app.patch("/aplikacje/{aplikacja_id}/notatka")
 def aktualizuj_notatke(aplikacja_id: int, dane: NotatkaUpdate, db: Session = Depends(get_db)):
@@ -104,3 +95,26 @@ def aktualizuj_notatke(aplikacja_id: int, dane: NotatkaUpdate, db: Session = Dep
     db.commit()
     db.refresh(aplikacja)
     return aplikacja
+
+@app.get("/stanowiska/{stanowisko_id}/aplikacje")
+def pobierz_aplikacje_dla_stanowiska(
+    stanowisko_id: int,
+    sortuj: str = "najlepsze",
+    kategoria: Optional[str] = None,
+    min_wynik: float = 0.0,
+    db: Session = Depends(get_db)
+):
+    query = db.query(AplikacjaCV).filter(
+        AplikacjaCV.stanowisko_id == stanowisko_id,
+        AplikacjaCV.wynik_koncowy >= min_wynik
+    )
+
+    if kategoria and kategoria != "Wszystkie":
+        query = query.filter(AplikacjaCV.kategoria == kategoria)
+
+    if sortuj == "najgorsze":
+        query = query.order_by(AplikacjaCV.wynik_koncowy.asc())
+    else:
+        query = query.order_by(AplikacjaCV.wynik_koncowy.desc())
+
+    return query.all()
