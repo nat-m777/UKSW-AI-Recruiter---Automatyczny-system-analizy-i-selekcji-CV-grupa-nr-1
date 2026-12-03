@@ -9,9 +9,6 @@ from obsluga_cv import sprawdz_i_odczytaj_cv
 
 st.set_page_config(page_title="AI Recruiter", layout="wide")
 
-if "notatka_cv" not in st.session_state:
-    st.session_state.notatka_cv = ""
-
 st.title("AI Recruiter – Analiza i ocena CV")
 
 
@@ -82,14 +79,6 @@ with tab_ocena:
 
         nazwa_kandydata = st.text_input("Imię i nazwisko / identyfikator kandydata:", placeholder="Np. Anna Nowak")
 
-        #notatka rekrutera
-        st.subheader("Notatka rekrutera")
-        st.text_area(
-            "Twoja notatka do aktualnego CV:",
-            placeholder="Np. Zaprosić na rozmowę, sprawdzić znajomość SQL...",
-            key="notatka_cv"
-        )
-
         
         col_input1, col_input2 = st.columns(2)
         with col_input1:
@@ -132,7 +121,6 @@ with tab_ocena:
                             "stanowisko_id": wybrane_stanowisko["id"],
                             "nazwa_kandydata": nazwa_kandydata,
                             "tekst_cv": tekst_cv,
-                            "notatka": st.session_state.notatka_cv,
                             "api_key": api_key,
                         }
                         response = requests.post(f"{API_URL}/analizuj", json=payload, timeout=60)
@@ -173,9 +161,6 @@ with tab_ocena:
                     else:
                         st.error(f"### Wynik końcowy: {procent}% — 🔴 {kategoria} (0–49%)")
 
-                    if wynik.get("notatka"):
-                        st.info(f"**Notatka rekrutera:** {wynik['notatka']}")
-
                     st.write("**Punktacja w poszczególnych kategoriach:**")
                     cols_wagi = st.columns(4)
                     for idx, (nazwa_kat, punkty) in enumerate(wynik["oceny_czastkowe"].items()):
@@ -201,6 +186,44 @@ with tab_ocena:
                                 st.write(f"- {item}")
                         else:
                             st.write("Brak brakujących wymagań.")
+
+                    st.divider()
+
+                    app_id = wynik["id"]
+                    aktualna_notatka = (wynik.get("notatka") or "").strip()
+                    stan_edycji_klucz = f"edytuj_notatke_{app_id}"
+
+                    if aktualna_notatka:
+                        st.info(f"**Notatka rekrutera:** {aktualna_notatka}")
+
+                    etykieta_przycisku = "✏️ Edytuj notatkę" if aktualna_notatka else "➕ Dodaj notatkę"
+                    if st.button(etykieta_przycisku, key=f"toggle_notatka_{app_id}"):
+                        st.session_state[stan_edycji_klucz] = not st.session_state.get(stan_edycji_klucz, False)
+
+                    if st.session_state.get(stan_edycji_klucz, False):
+                        wpisana_notatka = st.text_area(
+                            "Treść notatki rekrutera:",
+                            value=aktualna_notatka,
+                            placeholder="Np. Zaprosić na rozmowę techniczną, dopytać o SQL...",
+                            key=f"pole_notatka_{app_id}",
+                        )
+                        col_n1, col_n2 = st.columns([1, 5])
+                        with col_n1:
+                            if st.button("Zapisz", type="primary", key=f"zapisz_notatka_{app_id}"):
+                                res_notatka = requests.patch(
+                                    f"{API_URL}/aplikacje/{app_id}/notatka",
+                                    json={"notatka": wpisana_notatka},
+                                    timeout=10,
+                                )
+                                if res_notatka.status_code == 200:
+                                    st.session_state[stan_edycji_klucz] = False
+                                    st.rerun()
+                                else:
+                                    st.error("Nie udało się zapisać notatki.")
+                        with col_n2:
+                            if st.button("Anuluj", key=f"anuluj_notatka_{app_id}"):
+                                st.session_state[stan_edycji_klucz] = False
+                                st.rerun()
 
                     with st.expander("Pokaż zapisaną treść CV"):
                         st.text(wynik["tekst_cv"])

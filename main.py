@@ -29,8 +29,9 @@ class AnalizaCVRequest(BaseModel):
     nazwa_kandydata: str
     tekst_cv: str
     api_key: str
-    notatka: str = ""
 
+class NotatkaUpdate(BaseModel):
+    notatka: str
 
 # endpointy stanowisk
 @app.post("/stanowiska")
@@ -92,3 +93,14 @@ def pobierz_aplikacje_dla_stanowiska(stanowisko_id: int, db: Session = Depends(g
         .order_by(AplikacjaCV.wynik_koncowy.desc())
         .all()
     )
+
+@app.patch("/aplikacje/{aplikacja_id}/notatka")
+def aktualizuj_notatke(aplikacja_id: int, dane: NotatkaUpdate, db: Session = Depends(get_db)):
+    aplikacja = db.query(AplikacjaCV).filter(AplikacjaCV.id == aplikacja_id).first()
+    if not aplikacja:
+        raise HTTPException(status_code=404, detail="Nie znaleziono oceny CV.")
+
+    aplikacja.notatka = dane.notatka.strip()
+    db.commit()
+    db.refresh(aplikacja)
+    return aplikacja
