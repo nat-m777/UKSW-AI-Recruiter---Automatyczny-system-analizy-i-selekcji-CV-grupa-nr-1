@@ -1,7 +1,7 @@
 import os
 import getpass
 from datetime import datetime
-from sqlalchemy import create_engine, Column, Integer, String, Text, Float, JSON, DateTime, ForeignKey
+from sqlalchemy import create_engine, Column, Integer, String, Text, Float, JSON, DateTime, ForeignKey, text
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 DOMYSLNY_USER = getpass.getuser()
@@ -40,13 +40,20 @@ class AplikacjaCV(Base):
     spelnione_wymagania = Column(JSON, nullable=False)
     brakujace_wymagania = Column(JSON, nullable=False)
     utworzono = Column(DateTime, default=datetime.utcnow)
-
+    status_rekrutacji = Column(String(100), default="Do ponownego przejrzenia", nullable=False)
     stanowisko = relationship("Stanowisko", back_populates="aplikacje")
     notatka = Column(Text, default="")
 
 
 def init_db():
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "ALTER TABLE aplikacje_cv "
+                "ADD COLUMN IF NOT EXISTS status_rekrutacji VARCHAR(100) NOT NULL DEFAULT 'Do ponownego przejrzenia';"
+            )
+        )
 
 
 def get_db():

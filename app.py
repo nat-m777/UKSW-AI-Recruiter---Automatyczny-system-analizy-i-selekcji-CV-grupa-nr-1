@@ -4,7 +4,6 @@ import requests
 
 API_URL = "http://127.0.0.1:8000"
 
-from ai_ocena import analizuj_cv
 from obsluga_cv import sprawdz_i_odczytaj_cv
 
 st.set_page_config(page_title="AI Recruiter", layout="wide")
@@ -185,13 +184,50 @@ with tab_ocena:
         if not aplikacje:
             st.info("Brak ocenionych CV dla tego stanowiska.")
         else:
+            STATUSY_OPCJE = ["Do ponownego przejrzenia", "Zaakceptowany", "Odrzucony"]
+            STATUSY_IKONY = {
+                "Zaakceptowany": "✅",
+                "Odrzucony": "⛔",
+                "Do ponownego przejrzenia": "⏳",
+            }
             for wynik in aplikacje:
+                app_id = wynik["id"]
                 kategoria = wynik["kategoria"]
                 procent = wynik["wynik_koncowy"]
+                aktualny_status = wynik.get("status_rekrutacji") or "Do ponownego przejrzenia"
                 ikona = "🟢" if kategoria == "Rekomendowany" else ("🟡" if kategoria == "Częściowy match" else "🔴")
+                ikona_statusu = STATUSY_IKONY.get(aktualny_status, "⏳")
 
-                with st.expander(f"{ikona} {wynik['nazwa_kandydata']} — {procent}% ({kategoria})", expanded=False):
-                    # Tutaj wklejony Wasz oryginalny blok wyświetlania wyników:
+                with st.expander(
+                    f"{ikona} {wynik['nazwa_kandydata']} — {procent}% ({kategoria}) | Status: {ikona_statusu} {aktualny_status}",
+                    expanded=False
+                ):
+                    # Ręczna zmiana statusu rekrutacyjnego
+                    col_st1, col_st2 = st.columns([3, 1])
+                    with col_st1:
+                        wybrany_status = st.selectbox(
+                            "Status rekrutacyjny kandydata:",
+                            options=STATUSY_OPCJE,
+                            index=STATUSY_OPCJE.index(aktualny_status) if aktualny_status in STATUSY_OPCJE else 0,
+                            key=f"select_status_{app_id}",
+                        )
+                    with col_st2:
+                        st.write("")
+                        st.write("")
+                        if st.button("Zapisz status", key=f"btn_status_{app_id}"):
+                            res_status = requests.patch(
+                                f"{API_URL}/aplikacje/{app_id}/status",
+                                json={"status_rekrutacji": wybrany_status},
+                                timeout=10,
+                            )
+                            if res_status.status_code == 200:
+                                st.success(f"Zmieniono status na: {wybrany_status}")
+                                st.rerun()
+                            else:
+                                st.error("Nie udało się zaktualizować statusu.")
+
+                    st.divider()
+
                     if kategoria == "Rekomendowany":
                         st.success(f"### Wynik końcowy: {procent}% — 🟢 {kategoria} (75–100%)")
                     elif kategoria == "Częściowy match":
@@ -227,7 +263,6 @@ with tab_ocena:
 
                     st.divider()
 
-                    app_id = wynik["id"]
                     aktualna_notatka = (wynik.get("notatka") or "").strip()
                     stan_edycji_klucz = f"edytuj_notatke_{app_id}"
 

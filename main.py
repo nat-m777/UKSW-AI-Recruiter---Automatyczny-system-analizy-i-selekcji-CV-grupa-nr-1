@@ -34,6 +34,11 @@ class AnalizaCVRequest(BaseModel):
 class NotatkaUpdate(BaseModel):
     notatka: str
 
+DOZWOLONE_STATUSY = {"Zaakceptowany", "Odrzucony", "Do ponownego przejrzenia"}
+
+class StatusUpdate(BaseModel):
+    status_rekrutacji: str
+
 # endpointy stanowisk
 @app.post("/stanowiska")
 def dodaj_stanowisko(dane: StanowiskoCreate, db: Session = Depends(get_db)):
@@ -118,3 +123,20 @@ def pobierz_aplikacje_dla_stanowiska(
         query = query.order_by(AplikacjaCV.wynik_koncowy.desc())
 
     return query.all()
+
+@app.patch("/aplikacje/{aplikacja_id}/status")
+def aktualizuj_status_kandydata(aplikacja_id: int, dane: StatusUpdate, db: Session = Depends(get_db)):
+    if dane.status_rekrutacji not in DOZWOLONE_STATUSY:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Nieprawidłowy status. Dozwolone wartości: {', '.join(DOZWOLONE_STATUSY)}"
+        )
+
+    aplikacja = db.query(AplikacjaCV).filter(AplikacjaCV.id == aplikacja_id).first()
+    if not aplikacja:
+        raise HTTPException(status_code=404, detail="Nie znaleziono oceny CV.")
+
+    aplikacja.status_rekrutacji = dane.status_rekrutacji
+    db.commit()
+    db.refresh(aplikacja)
+    return aplikacja
