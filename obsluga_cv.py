@@ -1,11 +1,28 @@
+"""
+Moduł obsługi i walidacji plików CV w formacie PDF.
 
+Wykorzystuje bibliotekę PyMuPDF (`fitz`) do weryfikacji integralności przesłanych
+dokumentów oraz ekstrakcji warstwy tekstowej ze wszystkich stron pliku CV.
+"""
 import fitz
 
 
 def sprawdz_i_odczytaj_cv(plik):
     """
-    Sprawdza format pliku CV i odczytuje jego tekst.
-    Zwraca tekst CV albo komunikat o błędzie.
+    Waliduje format oraz nagłówek pliku PDF, a następnie wyodrębnia z niego treść tekstową.
+
+    Sprawdza kolejno:
+        1. Rozszerzenie pliku (`.pdf`).
+        2. Sygnaturę binarną nagłówka pliku (`%PDF-`).
+        3. Możliwość poprawnego otwarcia dokumentu i obecność warstwy tekstowej.
+
+    Args:
+        plik: Obiekt pliku przesłanego przez interfejs użytkownika (np. `UploadedFile` ze Streamlit).
+
+    Returns:
+        tuple[str | None, str | None]: Krotka `(tekst_cv, komunikat_bledu)`.
+            W przypadku sukcesu zwraca `(wyodrebniony_tekst, None)`, a w przypadku
+            błędu walidacji lub uszkodzenia pliku `(None, opis_bledu)`.
     """
 
     # Sprawdzenie rozszerzenia

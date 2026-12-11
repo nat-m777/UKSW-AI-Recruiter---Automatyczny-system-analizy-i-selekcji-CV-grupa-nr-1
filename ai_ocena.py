@@ -1,18 +1,55 @@
+"""
+Moduł analizy semantycznej CV z wykorzystaniem dużych modeli językowych (LLM).
+
+Odpowiada za komunikację z API Groq (przez interfejs `langchain_openai.ChatOpenAI`),
+wymuszenie ustrukturyzowanej odpowiedzi (Structured Output) zgodnej ze schematem
+`WynikAnalizyAI`, wyliczenie ważonego wyniku dopasowania oraz klasyfikację
+kandydata do odpowiedniej kategorii decyzyjnej.
+"""
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 
 class WynikAnalizyAI(BaseModel):
-    hard_skills: int = Field(description="Ocena 0-100 za umiejętności twarde")
-    doswiadczenie: int = Field(description="Ocena 0-100 za doświadczenie zawodowe")
-    wyksztalcenie: int = Field(description="Ocena 0-100 za wykształcenie")
-    soft_skills: int = Field(description="Ocena 0-100 za kompetencje miękkie i dodatkowe")
-    spelnione_wymagania: list[str] = Field(description="Lista wymagań ze stanowiska, które kandydat spełnia")
-    brakujace_wymagania: list[str] = Field(description="Lista brakujących wymagań (luki kompetencyjne)")
+    """
+    Schemat ustrukturyzowanej odpowiedzi zwracanej przez model językowy (LLM).
 
+    Definiuje oceny cząstkowe w czterech kategoriach (w skali 0–100) oraz listy
+    wymagań spełnionych i brakujących (Gap Analysis).
+    """
+    hard_skills: int = Field(description="Ocena 0-100 za umiejętności twarde")
+    """Ocena punktowa (0–100) za dopasowanie umiejętności technicznych i twardych."""
+
+    doswiadczenie: int = Field(description="Ocena 0-100 za doświadczenie zawodowe")
+    """Ocena punktowa (0–100) za staż pracy i trafność doświadczenia zawodowego."""
+
+    wyksztalcenie: int = Field(description="Ocena 0-100 za wykształcenie")
+    """Ocena punktowa (0–100) za kierunek i poziom wykształcenia."""
+
+    soft_skills: int = Field(description="Ocena 0-100 za kompetencje miękkie i dodatkowe")
+    """Ocena punktowa (0–100) za kompetencje miękkie, języki obce i certyfikaty."""
+
+    spelnione_wymagania: list[str] = Field(description="Lista wymagań ze stanowiska, które kandydat spełnia")
+    """Wykaz wymagań stanowiskowych potwierdzonych w treści CV kandydata."""
+
+    brakujace_wymagania: list[str] = Field(description="Lista brakujących wymagań (luki kompetencyjne)")
+    """Wykaz kompetencji lub kwalifikacji oczekiwanych w ofercie, których brakuje w CV."""
 
 def kategoryzuj_wynik(wynik_koncowy: float) -> str:
-    """Punkt 6 MVP"""
+    """
+    Przypisuje kandydata do jednej z trzech kategorii decyzyjnych na podstawie wyniku końcowego.
+
+    Progi klasyfikacji:
+        - poniżej 50%: `'Niedopasowany'`
+        - od 50% do 74.9%: `'Częściowy match'`
+        - od 75% do 100%: `'Rekomendowany'`
+
+    Args:
+        wynik_koncowy (float): Ważony wynik dopasowania kandydata w skali 0–100.
+
+    Returns:
+        str: Etykieta kategorii decyzyjnej kandydata.
+    """
     if wynik_koncowy < 50:
         return "Niedopasowany"
     elif wynik_koncowy < 75:
@@ -22,7 +59,22 @@ def kategoryzuj_wynik(wynik_koncowy: float) -> str:
 
 
 def analizuj_cv(tekst_cv: str, wymagania: str, api_key: str) -> dict:
-    """Realizuje punkty 5, 6 i 7 z wymagań MVP z użyciem langchain-openai."""
+    """
+    Przeprowadza pełną analizę dopasowania treści CV do wymagań stanowiskowych przy użyciu LLM.
+
+    Wywołuje model językowy przez Groq API (`openai/gpt-oss-120b`), oblicza wynik ważony
+    według wag: Hard Skills (40%), Doświadczenie (35%), Wykształcenie (15%),
+    Soft Skills (10%), a następnie generuje raport z analizą luk kompetencyjnych.
+
+    Args:
+        tekst_cv (str): Pełna treść tekstowa CV kandydata.
+        wymagania (str): Opis wymagań i kompetencji dla wybranego stanowiska.
+        api_key (str): Klucz uwierzytelniający do usługi Groq Cloud API.
+
+    Returns:
+        dict: Słownik zawierający `wynik_koncowy`, `kategoria`, `oceny_czastkowe`,
+            `spelnione_wymagania` oraz `brakujace_wymagania`.
+    """
     llm = ChatOpenAI(
     model="openai/gpt-oss-120b",
     api_key=api_key.strip(),

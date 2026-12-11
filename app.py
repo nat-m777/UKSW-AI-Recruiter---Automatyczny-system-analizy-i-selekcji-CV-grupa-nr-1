@@ -1,8 +1,22 @@
+"""
+Moduł warstwy prezentacji (Frontend) aplikacji AI Recruiter oparty na frameworku Streamlit.
 
+Odpowiada za renderowanie interfejsu użytkownika w przeglądarce oraz komunikację
+z backendem REST API (FastAPI) przez żądania HTTP (`requests`).
+
+Główne sekcje interfejsu:
+    - Panel boczny (`st.sidebar`): konfiguracja klucza uwierzytelniającego Groq Cloud API.
+    - Zakładka `Stanowiska i wymagania`: formularz definiowania nowych profili rekrutacyjnych
+      oraz podgląd stanowisk zapisanych w bazie PostgreSQL.
+    - Zakładka `Analiza CV i historia sesji`: wybór stanowiska, przesyłanie CV w formacie PDF
+      (lub wklejenie treści tekstowej), uruchamianie oceny AI, filtrowanie i sortowanie
+      rankingu kandydatów, zmiana statusu rekrutacyjnego oraz zarządzanie notatkami rekrutera.
+"""
 import streamlit as st
 import requests
 
 API_URL = "http://127.0.0.1:8000"
+"""Bazowy adres URL serwera backendowego FastAPI."""
 
 from obsluga_cv import sprawdz_i_odczytaj_cv
 
