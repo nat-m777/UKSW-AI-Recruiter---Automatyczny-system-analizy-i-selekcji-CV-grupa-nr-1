@@ -1,3 +1,11 @@
+"""
+Moduł warstwy bazodanowej aplikacji AI Recruiter.
+
+Odpowiada za konfigurację połączenia z bazą danych PostgreSQL za pomocą SQLAlchemy ORM,
+definicję modeli tabel (`Stanowisko`, `AplikacjaCV`), automatyczną inicjalizację
+schematu bazy danych oraz zarządzanie cyklem życia sesji bazodanowych.
+"""
+
 import os
 import getpass
 from datetime import datetime
@@ -17,35 +25,85 @@ Base = declarative_base()
 
 
 class Stanowisko(Base):
+    """
+    Model ORM reprezentujący profil stanowiska rekrutacyjnego (tabela `stanowiska`).
+
+    Przechowuje nazwę otwartej rekrutacji, opis wymagań kwalifikacyjnych oraz relację
+    do wszystkich przypisanych aplikacji kandydatów.
+    """
     __tablename__ = "stanowiska"
 
     id = Column(Integer, primary_key=True, index=True)
+    """Unikalny identyfikator stanowiska (klucz główny)."""
     nazwa = Column(String(255), nullable=False)
+    """Nazwa stanowiska pracy (np. 'Junior Python Developer')."""
     wymagania = Column(Text, nullable=False)
+    """Szczegółowy opis wymagań twardych i miękkich dla stanowiska."""
     utworzono = Column(DateTime, default=datetime.utcnow)
+    """Znacznik czasu (UTC) utworzenia rekordu stanowiska."""
 
     aplikacje = relationship("AplikacjaCV", back_populates="stanowisko", cascade="all, delete-orphan")
+    """Relacja jeden-do-wielu z aplikacjami kandydatów (`AplikacjaCV`) złożonymi na to stanowisko."""
 
 
 class AplikacjaCV(Base):
+    """
+    Model ORM reprezentujący przeanalizowane CV kandydata (tabela `aplikacje_cv`).
+
+    Przechowuje wyekstrahowaną treść dokumentu CV, wynik punktowy dopasowania,
+    oceny cząstkowe, zestawienie luk kompetencyjnych (Gap Analysis), status
+    rekrutacyjny oraz notatki rekrutera.
+    """
     __tablename__ = "aplikacje_cv"
 
     id = Column(Integer, primary_key=True, index=True)
+    """Unikalny identyfikator aplikacji CV (klucz główny)."""
+
     stanowisko_id = Column(Integer, ForeignKey("stanowiska.id"), nullable=False)
+    """Klucz obcy wskazujący na powiązane stanowisko w tabeli `stanowiska`."""
+
     nazwa_kandydata = Column(String(255), nullable=False)
+    """Imię i nazwisko kandydata lub nazwa identyfikująca przesłane CV."""
+
     tekst_cv = Column(Text, nullable=False)
+    """Pełna treść tekstowa wyodrębniona z pliku CV kandydata."""
+
     wynik_koncowy = Column(Float, nullable=False)
+    """Ważony wynik końcowy dopasowania kandydata do stanowiska w skali 0–100%."""
+
     kategoria = Column(String(100), nullable=False)
+    """Kategoria decyzyjna kandydata (np. 'Rekomendowany', 'Częściowy match', 'Niedopasowany')."""
+
     oceny_czastkowe = Column(JSON, nullable=False)
+    """Słownik JSON z punktacją cząstkową w poszczególnych kategoriach (np. hard skills, doświadczenie)."""
+
     spelnione_wymagania = Column(JSON, nullable=False)
+    """Lista JSON wymagań ze stanowiska potwierdzonych w CV kandydata."""
+
     brakujace_wymagania = Column(JSON, nullable=False)
+    """Lista JSON brakujących kompetencji (Gap Analysis) niewykazanych w CV."""
+
     utworzono = Column(DateTime, default=datetime.utcnow)
+    """Znacznik czasu (UTC) wykonania analizy i zapisania aplikacji."""
+
     status_rekrutacji = Column(String(100), default="Do ponownego przejrzenia", nullable=False)
+    """Aktualny status kandydata w procesie rekrutacji (np. 'Do ponownego przejrzenia', 'Zaakceptowany', 'Odrzucony')."""
+
     stanowisko = relationship("Stanowisko", back_populates="aplikacje")
+    """Relacja zwrotna do obiektu `Stanowisko`, którego dotyczy aplikacja."""
+
     notatka = Column(Text, default="")
+    """Indywidualna notatka lub komentarz dodany przez rekrutera."""
 
 
 def init_db():
+    """
+    Inicjalizuje schemat bazy danych przy starcie serwera aplikacji.
+
+    Tworzy wszystkie tabele zdefiniowane w metadanych SQLAlchemy (`Base.metadata`),
+    jeśli jeszcze nie istnieją, oraz wykonuje migrację uzupełniającą kolumnę
+    `status_rekrutacji` w istniejącej tabeli `aplikacje_cv`.
+    """
     Base.metadata.create_all(bind=engine)
     with engine.begin() as conn:
         conn.execute(
@@ -57,6 +115,12 @@ def init_db():
 
 
 def get_db():
+    """
+    Generator sesji bazodanowej wykorzystywany jako zależność (Dependency Injection) w FastAPI.
+
+    Yields:
+        Session: Aktywna sesja SQLAlchemy (`SessionLocal`) automatycznie zamykana po obsłużeniu żądania.
+    """
     db = SessionLocal()
     try:
         yield db

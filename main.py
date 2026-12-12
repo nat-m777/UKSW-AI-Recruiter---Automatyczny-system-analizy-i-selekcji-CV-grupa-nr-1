@@ -1,3 +1,10 @@
+"""
+Główny moduł backendu REST API aplikacji AI Recruiter oparty na FastAPI.
+
+Udostępnia endpointy HTTP do zarządzania stanowiskami rekrutacyjnymi, uruchamiania
+analizy AI przesłanych aplikacji CV, filtrowania i sortowania wyników dopasowania
+oraz aktualizacji statusów i notatek rekrutera w bazie PostgreSQL.
+"""
 from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
@@ -10,38 +17,71 @@ app = FastAPI(title="AI Recruiter API")
 
 @app.on_event("startup")
 def on_startup():
+    """Zdarzenie startowe aplikacji FastAPI wywołujące inicjalizację schematu bazy danych."""
     init_db()
 
 
 class StanowiskoCreate(BaseModel):
+    """Schemat danych wejściowych (DTO) do utworzenia nowego stanowiska rekrutacyjnego."""
+    
     nazwa: str
+    """Nazwa stanowiska pracy (nie może być pusta)."""
+
     wymagania: str
+    """Szczegółowy opis wymagań stanowiskowych (nie może być pusty)."""
 
     @field_validator("nazwa", "wymagania")
     @classmethod
     def nie_moze_byc_puste(cls, v: str) -> str:
+        """Waliduje, czy przekazane pole tekstowe nie jest puste ani nie składa się wyłącznie ze spacji."""
         if not v or not v.strip():
             raise ValueError("Pole nie może być puste ani zawierać samych białych znaków.")
         return v.strip()
 
 
 class AnalizaCVRequest(BaseModel):
+    """Schemat danych wejściowych (DTO) żądania analizy CV kandydata przez AI."""
+
     stanowisko_id: int
+    """Identyfikator stanowiska z bazy danych, względem którego oceniane jest CV."""
+
     nazwa_kandydata: str
+    """Imię i nazwisko lub identyfikator kandydata."""
+
     tekst_cv: str
+    """Wyekstrahowana treść tekstowa dokumentu CV."""
+
     api_key: str
+    """Klucz API do serwisu Groq Cloud wymagany do wykonania zapytania LLM."""
 
 class NotatkaUpdate(BaseModel):
+    """Schemat danych wejściowych (DTO) do aktualizacji notatki rekrutera przy aplikacji."""
+   
     notatka: str
+    """Nowa treść notatki przypisanej do kandydata."""
 
 DOZWOLONE_STATUSY = {"Zaakceptowany", "Odrzucony", "Do ponownego przejrzenia"}
+"""Zbiór dopuszczalnych wartości statusu rekrutacyjnego kandydata."""
 
 class StatusUpdate(BaseModel):
+    """Schemat danych wejściowych (DTO) do zmiany statusu rekrutacyjnego kandydata."""
+    
     status_rekrutacji: str
+    """Docelowy status rekrutacji (musi należeć do zbioru `DOZWOLONE_STATUSY`)."""
 
-# endpointy stanowisk
+
 @app.post("/stanowiska")
 def dodaj_stanowisko(dane: StanowiskoCreate, db: Session = Depends(get_db)):
+    """
+    Tworzy i zapisuje nowe stanowisko rekrutacyjne w bazie danych (`POST /stanowiska`).
+
+    Args:
+        dane (StanowiskoCreate): Zwalidowane dane nowego stanowiska.
+        db (Session): Sesja bazy danych SQLAlchemy.
+
+    Returns:
+        Stanowisko: Utworzony rekord stanowiska wraz z nadanym identyfikatorem `id`.
+    """
     nowe_stanowisko = Stanowisko(nazwa=dane.nazwa, wymagania=dane.wymagania)
     db.add(nowe_stanowisko)
     db.commit()
@@ -51,12 +91,38 @@ def dodaj_stanowisko(dane: StanowiskoCreate, db: Session = Depends(get_db)):
 
 @app.get("/stanowiska")
 def pobierz_stanowiska(db: Session = Depends(get_db)):
+    """
+    Zwraca listę wszystkich zapisanych stanowisk posortowaną od najnowszego (`GET /stanowiska`).
+
+    Args:
+        db (Session): Sesja bazy danych SQLAlchemy.
+
+    Returns:
+        list[Stanowisko]: Lista obiektów `Stanowisko` z bazy danych.
+    """
     return db.query(Stanowisko).order_by(Stanowisko.id.desc()).all()
 
 
-# endpointy cv i dopasowania
+
 @app.post("/analizuj")
 def analizuj_i_zapisz_cv(dane: AnalizaCVRequest, db: Session = Depends(get_db)):
+    """
+    Przeprowadza ocenę CV za pomocą silnika AI i zapisuje wynik w bazie danych (`POST /analizuj`).
+
+    Weryfikuje kompletność danych wejściowych oraz istnienie wskazanego stanowiska,
+    wywołuje funkcję `analizuj_cv`, a następnie utrwala wynik w tabeli `aplikacje_cv`.
+
+    Args:
+        dane (AnalizaCVRequest): Dane kandydata, treść CV, ID stanowiska oraz klucz API.
+        db (Session): Sesja bazy danych SQLAlchemy.
+
+    Raises:
+        HTTPException: Kod 400 przy braku wymaganych pól, 404 gdy stanowisko nie istnieje,
+            lub 500 w przypadku błędu komunikacji z API modelu językowego.
+
+    Returns:
+        AplikacjaCV: Zapisany rekord oceny CV wraz z punktacją i analizą luk.
+    """
     if not dane.api_key.strip() or not dane.tekst_cv.strip() or not dane.nazwa_kandydata.strip():
         raise HTTPException(status_code=400, detail="Uzupełnij klucz API, nazwę kandydata oraz treść CV.")
 
@@ -92,6 +158,20 @@ def analizuj_i_zapisz_cv(dane: AnalizaCVRequest, db: Session = Depends(get_db)):
 
 @app.patch("/aplikacje/{aplikacja_id}/notatka")
 def aktualizuj_notatke(aplikacja_id: int, dane: NotatkaUpdate, db: Session = Depends(get_db)):
+    """
+    Aktualizuje notatkę rekrutera dla wskazanej aplikacji CV (`PATCH /aplikacje/{aplikacja_id}/notatka`).
+
+    Args:
+        aplikacja_id (int): Identyfikator aplikacji CV w bazie danych.
+        dane (NotatkaUpdate): Nowa treść notatki.
+        db (Session): Sesja bazy danych SQLAlchemy.
+
+    Raises:
+        HTTPException: Kod 404, jeśli aplikacja o podanym ID nie istnieje.
+
+    Returns:
+        AplikacjaCV: Zaktualizowany rekord aplikacji CV.
+    """
     aplikacja = db.query(AplikacjaCV).filter(AplikacjaCV.id == aplikacja_id).first()
     if not aplikacja:
         raise HTTPException(status_code=404, detail="Nie znaleziono oceny CV.")
@@ -109,6 +189,19 @@ def pobierz_aplikacje_dla_stanowiska(
     min_wynik: float = 0.0,
     db: Session = Depends(get_db)
 ):
+    """
+    Pobiera listę przeanalizowanych CV dla danego stanowiska z obsługą filtrowania i sortowania.
+
+    Args:
+        stanowisko_id (int): Identyfikator stanowiska.
+        sortuj (str, optional): Kierunek sortowania po wyniku (`'najlepsze'` lub `'najgorsze'`).
+        kategoria (Optional[str], optional): Filtr po kategorii dopasowania (np. `'Rekomendowany'`).
+        min_wynik (float, optional): Minimalny próg wyniku końcowego (domyślnie `0.0`).
+        db (Session): Sesja bazy danych SQLAlchemy.
+
+    Returns:
+        list[AplikacjaCV]: Przefiltrowana i posortowana lista aplikacji kandydatów.
+    """
     query = db.query(AplikacjaCV).filter(
         AplikacjaCV.stanowisko_id == stanowisko_id,
         AplikacjaCV.wynik_koncowy >= min_wynik
@@ -126,6 +219,20 @@ def pobierz_aplikacje_dla_stanowiska(
 
 @app.patch("/aplikacje/{aplikacja_id}/status")
 def aktualizuj_status_kandydata(aplikacja_id: int, dane: StatusUpdate, db: Session = Depends(get_db)):
+    """
+    Zmienia status rekrutacyjny wybranego kandydata (`PATCH /aplikacje/{aplikacja_id}/status`).
+
+    Args:
+        aplikacja_id (int): Identyfikator aplikacji CV w bazie danych.
+        dane (StatusUpdate): Nowy status rekrutacji z listy dozwolonych wartości.
+        db (Session): Sesja bazy danych SQLAlchemy.
+
+    Raises:
+        HTTPException: Kod 400 przy nieprawidłowej nazwie statusu lub 404, gdy aplikacja nie istnieje.
+
+    Returns:
+        AplikacjaCV: Zaktualizowany rekord aplikacji CV.
+    """
     if dane.status_rekrutacji not in DOZWOLONE_STATUSY:
         raise HTTPException(
             status_code=400,
