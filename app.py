@@ -154,46 +154,85 @@ with tab_ocena:
         st.divider()
         st.subheader(f"Zapisane CV i dopasowania dla stanowiska: {wybrane_stanowisko['nazwa']}")
 
-        # Panel filtrowania i sortowania kandydatów
+        CECHY_DOSTEPNE = [
+            "Hard Skills (40%)",
+            "Doświadczenie (35%)",
+            "Wykształcenie (15%)",
+            "Dodatkowe/Soft Skills (10%)",
+        ]
+
+        # Rząd 1: Główne kryteria sortowania i kategoria
         col_f1, col_f2, col_f3 = st.columns([2, 2, 2])
         with col_f1:
+            kryterium_sortowania = st.selectbox(
+                "Sortuj według (najważniejsza cecha):",
+                options=["Wynik końcowy (ważony)"] + CECHY_DOSTEPNE,
+                key="kryterium_sortowania_cecha"
+            )
+        with col_f2:
             opcja_sortowania = st.selectbox(
-                "Sortuj według dopasowania:",
+                "Kierunek sortowania:",
                 options=["Od najlepszego do najgorszego", "Od najgorszego do najlepszego"],
                 key="sortowanie_kandydatow"
             )
-        with col_f2:
+        with col_f3:
             filtr_kategoria = st.selectbox(
                 "Filtruj po kategorii:",
                 options=["Wszystkie", "Rekomendowany", "Częściowy match", "Niedopasowany"],
                 key="filtr_kategorii"
             )
-        with col_f3:
+
+        # Rząd 2: Progi minimalne (wynik ogólny + wybrana cecha)
+        col_p1, col_p2, col_p3 = st.columns([2, 2, 2])
+        with col_p1:
             min_procent = st.slider(
-                "Minimalny wynik dopasowania (%):",
+                "Minimalny wynik ogólny (%):",
                 min_value=0,
                 max_value=100,
                 value=0,
                 step=5,
                 key="filtr_min_wynik"
             )
+        with col_p2:
+            filtr_cecha = st.selectbox(
+                "Filtruj po minimalnej ocenie cechy:",
+                options=["Brak"] + CECHY_DOSTEPNE,
+                key="filtr_cecha_nazwa"
+            )
+        with col_p3:
+            min_ocena_cechy = st.slider(
+                "Minimalna ocena wybranej cechy (pkt):",
+                min_value=0,
+                max_value=100,
+                value=0,
+                step=5,
+                disabled=(filtr_cecha == "Brak"),
+                key="filtr_min_ocena_cechy"
+            )
+
+        # Mapowanie parametrów do zapytania HTTP
+        param_sortuj = "najlepsze" if opcja_sortowania == "Od najlepszego do najgorszego" else "najgorsze"
+        param_sortuj_po = "wynik_koncowy" if kryterium_sortowania == "Wynik końcowy (ważony)" else kryterium_sortowania
+
+        params = {
+            "sortuj": param_sortuj,
+            "sortuj_po": param_sortuj_po,
+            "kategoria": filtr_kategoria,
+            "min_wynik": min_procent,
+            "cecha_filtr": filtr_cecha if filtr_cecha != "Brak" else None,
+            "min_ocena_cechy": min_ocena_cechy if filtr_cecha != "Brak" else 0,
+        }
 
         resp_aplikacje = requests.get(
             f"{API_URL}/stanowiska/{wybrane_stanowisko['id']}/aplikacje",
+            params=params,
             timeout=10
         )
         aplikacje = resp_aplikacje.json() if resp_aplikacje.status_code == 200 else []
 
-        # Filtrowanie po minimalnym wyniku i kategorii
-        aplikacje = [
-            a for a in aplikacje
-            if float(a["wynik_koncowy"]) >= min_procent
-            and (filtr_kategoria == "Wszystkie" or a["kategoria"] == filtr_kategoria)
-        ]
 
-        # Sortowanie według wyniku dopasowania
-        odwrotnie = (opcja_sortowania == "Od najlepszego do najgorszego")
-        aplikacje.sort(key=lambda x: float(x["wynik_koncowy"]), reverse=odwrotnie)
+        st.caption(f"DEBUG URL: {resp_aplikacje.url} | Status: {resp_aplikacje.status_code}")
+        st.caption(f"DEBUG kolejność: {[a['nazwa_kandydata'] for a in aplikacje]}")
 
         if not aplikacje:
             st.info("Brak ocenionych CV dla tego stanowiska.")

@@ -185,18 +185,26 @@ def aktualizuj_notatke(aplikacja_id: int, dane: NotatkaUpdate, db: Session = Dep
 def pobierz_aplikacje_dla_stanowiska(
     stanowisko_id: int,
     sortuj: str = "najlepsze",
+    sortuj_po: str = "wynik_koncowy",
     kategoria: Optional[str] = None,
     min_wynik: float = 0.0,
+    cecha_filtr: Optional[str] = None,
+    min_ocena_cechy: float = 0.0,
     db: Session = Depends(get_db)
 ):
     """
-    Pobiera listę przeanalizowanych CV dla danego stanowiska z obsługą filtrowania i sortowania.
+    Pobiera listę przeanalizowanych CV dla danego stanowiska z obsługą filtrowania
+    i sortowania również po wybranej cesze (ocenie cząstkowej).
 
     Args:
         stanowisko_id (int): Identyfikator stanowiska.
-        sortuj (str, optional): Kierunek sortowania po wyniku (`'najlepsze'` lub `'najgorsze'`).
-        kategoria (Optional[str], optional): Filtr po kategorii dopasowania (np. `'Rekomendowany'`).
+        sortuj (str, optional): Kierunek sortowania (`'najlepsze'` lub `'najgorsze'`).
+        sortuj_po (str, optional): Kryterium sortowania (`'wynik_koncowy'` lub nazwa cechy
+            z `oceny_czastkowe`, np. `'Hard Skills (40%)'`).
+        kategoria (Optional[str], optional): Filtr po kategorii dopasowania.
         min_wynik (float, optional): Minimalny próg wyniku końcowego (domyślnie `0.0`).
+        cecha_filtr (Optional[str], optional): Nazwa cechy do filtrowania po progu minimalnym.
+        min_ocena_cechy (float, optional): Minimalna ocena (0–100) dla wskazanej cechy.
         db (Session): Sesja bazy danych SQLAlchemy.
 
     Returns:
@@ -210,12 +218,29 @@ def pobierz_aplikacje_dla_stanowiska(
     if kategoria and kategoria != "Wszystkie":
         query = query.filter(AplikacjaCV.kategoria == kategoria)
 
-    if sortuj == "najgorsze":
-        query = query.order_by(AplikacjaCV.wynik_koncowy.asc())
-    else:
-        query = query.order_by(AplikacjaCV.wynik_koncowy.desc())
+    aplikacje = query.all()
 
-    return query.all()
+    # Filtrowanie po minimalnej ocenie wybranej cechy
+    if cecha_filtr and cecha_filtr != "Brak" and min_ocena_cechy > 0:
+        aplikacje = [
+            a for a in aplikacje
+            if float((a.oceny_czastkowe or {}).get(cecha_filtr, 0)) >= min_ocena_cechy
+        ]
+
+    # Wybór klucza sortowania (wynik końcowy lub wybrana cecha cząstkowa)
+    odwrotnie = (sortuj != "najgorsze")
+    if sortuj_po and sortuj_po != "wynik_koncowy":
+        aplikacje.sort(
+            key=lambda x: float((x.oceny_czastkowe or {}).get(sortuj_po, 0)),
+            reverse=odwrotnie
+        )
+    else:
+        aplikacje.sort(
+            key=lambda x: float(x.wynik_koncowy),
+            reverse=odwrotnie
+        )
+
+    return aplikacje
 
 @app.patch("/aplikacje/{aplikacja_id}/status")
 def aktualizuj_status_kandydata(aplikacja_id: int, dane: StatusUpdate, db: Session = Depends(get_db)):
