@@ -5,33 +5,30 @@ Odpowiada za renderowanie interfejsu użytkownika w przeglądarce oraz komunikac
 z backendem REST API (FastAPI) przez żądania HTTP (`requests`).
 
 Główne sekcje interfejsu:
-    - Panel boczny (`st.sidebar`): konfiguracja klucza uwierzytelniającego Groq Cloud API.
-    - Zakładka `Stanowiska i wymagania`: formularz definiowania nowych profili rekrutacyjnych
+- Panel boczny (`st.sidebar`): konfiguracja klucza uwierzytelniającego Groq Cloud API.
+- Zakładka `Stanowiska i wymagania`: formularz definiowania nowych profili rekrutacyjnych
       oraz podgląd stanowisk zapisanych w bazie PostgreSQL.
-    - Zakładka `Analiza CV i historia sesji`: wybór stanowiska, przesyłanie CV w formacie PDF
-      (lub wklejenie treści tekstowej), uruchamianie oceny AI, filtrowanie i sortowanie
-      rankingu kandydatów, zmiana statusu rekrutacyjnego oraz zarządzanie notatkami rekrutera.
+- Zakładka `Analiza CV i historia sesji`: wybór stanowiska, przesyłanie CV w formacie PDF
+      lub DOCX (lub wklejenie treści tekstowej), uruchamianie oceny AI, filtrowanie i sortowanie
+      rankingu kandydatów po wyniku i cechach, zmiana statusu rekrutacyjnego oraz zarządzanie
+      notatkami rekrutera.
 """
 import streamlit as st
 import requests
+from obsluga_cv import sprawdz_i_odczytaj_cv, sprawdz_dane_kontaktowe
 
 API_URL = "http://127.0.0.1:8000"
 """Bazowy adres URL serwera backendowego FastAPI."""
-
-from obsluga_cv import sprawdz_i_odczytaj_cv
 
 st.set_page_config(page_title="AI Recruiter", layout="wide")
 
 st.title("AI Recruiter – Analiza i ocena CV")
 
-
-
 with st.sidebar:
     st.header("Konfiguracja")
     api_key = st.text_input("Klucz API (Groq gsk_...)", type="password")
 
-
-#Pobranie stanowisk z PostgreSQL przy każdym uruchomieniu aplikacji
+# Pobranie stanowisk z PostgreSQL przy każdym uruchomieniu aplikacji
 try:
     resp_stanowiska = requests.get(f"{API_URL}/stanowiska", timeout=10)
     stanowiska = resp_stanowiska.json() if resp_stanowiska.status_code == 200 else []
@@ -39,10 +36,10 @@ except requests.exceptions.ConnectionError:
     st.error("Nie można połączyć się z serwerem FastAPI. Uruchom backend na porcie 8000.")
     st.stop()
 
-#Podział na dwie zakładki (1. Zarządzanie stanowiskami, 2. Wasz obecny ekran oceny + historia)
+# Podział na dwie zakładki
 tab_stanowiska, tab_ocena = st.tabs(["📋 Stanowiska i wymagania", "📄 Analiza CV i historia sesji"])
 
-#zakładka 1: dodawanie stanowiska
+# Zakładka 1: dodawanie stanowiska
 with tab_stanowiska:
     st.subheader("Dodaj nowe stanowisko")
     with st.form("form_stanowisko", clear_on_submit=True):
@@ -79,27 +76,24 @@ with tab_stanowiska:
             with st.expander(f"#{s['id']} — {s['nazwa']}"):
                 st.write(s["wymagania"])
 
-
-#zakładka 2
+# Zakładka 2: analiza CV i historia
 with tab_ocena:
     if not stanowiska:
         st.warning("Najpierw dodaj stanowisko w zakładce 'Stanowiska i wymagania'.")
     else:
-        #Wybór stanowiska z bazy oraz podanie nazwy/identyfikatora kandydata
         mapa_stanowisk = {f"#{s['id']} — {s['nazwa']}": s for s in stanowiska}
         wybrana_etykieta = st.selectbox("Wybierz stanowisko z bazy:", list(mapa_stanowisk.keys()))
         wybrane_stanowisko = mapa_stanowisk[wybrana_etykieta]
 
         nazwa_kandydata = st.text_input("Imię i nazwisko / identyfikator kandydata:", placeholder="Np. Anna Nowak")
 
-        
         col_input1, col_input2 = st.columns(2)
         with col_input1:
             wymagania = st.text_area(
                 "Wymagania stanowiskowe (wczytane ze stanowiska):",
                 value=wybrane_stanowisko["wymagania"],
                 height=200,
-                disabled=True,  # Zablokowane do edycji, bo pochodzą z zapisanego profilu stanowiska
+                disabled=True,
             )
 
         with col_input2:
@@ -110,20 +104,27 @@ with tab_ocena:
             )
 
             plik_cv = st.file_uploader(
-                "Lub wgraj CV w formacie PDF:",
-                type=["pdf"]
+                "Lub wgraj CV w formacie PDF lub DOCX:",
+                type=["pdf", "docx"]
             )
 
             if plik_cv is not None:
                 odczytany_tekst, blad = sprawdz_i_odczytaj_cv(plik_cv)
-
                 if blad:
                     st.error(blad)
                 else:
                     tekst_cv = odczytany_tekst
                     st.success("CV zostało poprawnie wczytane!")
 
-        # przycisk oceny
+            if tekst_cv.strip():
+                brakujace_dane = sprawdz_dane_kontaktowe(tekst_cv)
+                if brakujace_dane:
+                    st.warning(
+                        f"⚠️ Niekompletne dane kandydata — w CV nie znaleziono: "
+                        f"{', '.join(brakujace_dane)}."
+                    )
+
+        # Przycisk oceny
         if st.button("Oceń kandydata", type="primary"):
             if not api_key or not nazwa_kandydata.strip() or not tekst_cv.strip():
                 st.error("Uzupełnij token API, nazwę kandydata oraz treść CV.")
@@ -143,14 +144,14 @@ with tab_ocena:
                             st.error(f"Błąd API ({response.status_code}): {blad}")
                         else:
                             st.success("Ocena zapisana w bazie! Odświeżam listę dopasowań...")
-                            st.rerun()  
+                            st.rerun()
 
                     except requests.exceptions.ConnectionError:
                         st.error("Nie można połączyć się z serwerem FastAPI. Upewnij się, że backend działa na porcie 8000.")
                     except Exception as e:
                         st.error(f"Wystąpił błąd: {e}")
 
-        # sekcja wyswietlajaca wyniki z aktualnej i poprzednich sesji z bazy danych
+        # Sekcja wyświetlająca wyniki z aktualnej i poprzednich sesji z bazy danych
         st.divider()
         st.subheader(f"Zapisane CV i dopasowania dla stanowiska: {wybrane_stanowisko['nazwa']}")
 
@@ -210,7 +211,6 @@ with tab_ocena:
                 key="filtr_min_ocena_cechy"
             )
 
-        # Mapowanie parametrów do zapytania HTTP
         param_sortuj = "najlepsze" if opcja_sortowania == "Od najlepszego do najgorszego" else "najgorsze"
         param_sortuj_po = "wynik_koncowy" if kryterium_sortowania == "Wynik końcowy (ważony)" else kryterium_sortowania
 
@@ -229,10 +229,6 @@ with tab_ocena:
             timeout=10
         )
         aplikacje = resp_aplikacje.json() if resp_aplikacje.status_code == 200 else []
-
-
-        st.caption(f"DEBUG URL: {resp_aplikacje.url} | Status: {resp_aplikacje.status_code}")
-        st.caption(f"DEBUG kolejność: {[a['nazwa_kandydata'] for a in aplikacje]}")
 
         if not aplikacje:
             st.info("Brak ocenionych CV dla tego stanowiska.")
@@ -255,6 +251,13 @@ with tab_ocena:
                     f"{ikona} {wynik['nazwa_kandydata']} — {procent}% ({kategoria}) | Status: {ikona_statusu} {aktualny_status}",
                     expanded=False
                 ):
+                    brakujace_dane_karta = sprawdz_dane_kontaktowe(wynik["tekst_cv"])
+                    if brakujace_dane_karta:
+                        st.warning(
+                            f"⚠️ Niekompletne dane kandydata — brak w CV: "
+                            f"{', '.join(brakujace_dane_karta)}."
+                        )
+
                     # Ręczna zmiana statusu rekrutacyjnego
                     col_st1, col_st2 = st.columns([3, 1])
                     with col_st1:
