@@ -83,6 +83,8 @@ class AplikacjaCV(Base):
     brakujace_wymagania = Column(JSON, nullable=False)
     """Lista JSON brakujących kompetencji (Gap Analysis) niewykazanych w CV."""
 
+    proponowane_pytania = Column(JSON, nullable=False, default=list)
+
     utworzono = Column(DateTime, default=datetime.utcnow)
     """Znacznik czasu (UTC) wykonania analizy i zapisania aplikacji."""
 
@@ -99,10 +101,7 @@ class AplikacjaCV(Base):
 def init_db():
     """
     Inicjalizuje schemat bazy danych przy starcie serwera aplikacji.
-
-    Tworzy wszystkie tabele zdefiniowane w metadanych SQLAlchemy (`Base.metadata`),
-    jeśli jeszcze nie istnieją, oraz wykonuje migrację uzupełniającą kolumnę
-    `status_rekrutacji` w istniejącej tabeli `aplikacje_cv`.
+    Tworzy brakujące tabele i uzupełnia brakujące kolumny.
     """
     Base.metadata.create_all(bind=engine)
     with engine.begin() as conn:
@@ -110,6 +109,12 @@ def init_db():
             text(
                 "ALTER TABLE aplikacje_cv "
                 "ADD COLUMN IF NOT EXISTS status_rekrutacji VARCHAR(100) NOT NULL DEFAULT 'Do ponownego przejrzenia';"
+            )
+        )
+        conn.execute(
+            text(
+                "ALTER TABLE aplikacje_cv "
+                "ADD COLUMN IF NOT EXISTS proponowane_pytania JSON NOT NULL DEFAULT '[]'::json;"
             )
         )
 
