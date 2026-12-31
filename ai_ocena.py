@@ -35,6 +35,9 @@ class WynikAnalizyAI(BaseModel):
     brakujace_wymagania: list[str] = Field(description="Lista brakujących wymagań (luki kompetencyjne)")
     """Wykaz kompetencji lub kwalifikacji oczekiwanych w ofercie, których brakuje w CV."""
 
+    proponowane_pytania: list[str] = Field(
+        description="Od 3 do 5 pytań na rozmowę kwalifikacyjną, dopasowanych do luk kompetencyjnych kandydata"
+    )
 def kategoryzuj_wynik(wynik_koncowy: float) -> str:
     """
     Przypisuje kandydata do jednej z trzech kategorii decyzyjnych na podstawie wyniku końcowego.
@@ -87,9 +90,17 @@ def analizuj_cv(tekst_cv: str, wymagania: str, api_key: str) -> dict:
         method="function_calling"
     )
 
+    
     prompt = (
-        "Jesteś rekruterem IT. Oceń poniższe CV kandydata względem wymagań stanowiskowych. "
-        "Przyznaj punkty od 0 do 100 dla każdej z 4 kategorii oraz wypisz wymagania spełnione i brakujące.\n\n" f"WYMAGANIA STANOWISKOWE:\n{wymagania}\n\n" f"TREŚĆ CV KANDYDATA:\n{tekst_cv}")
+        "Jesteś ekspertem ds. rekrutacji. Oceń poniższe CV kandydata względem wymagań stanowiskowych. "
+        "Przyznaj punkty od 0 do 100 dla każdej z 4 kategorii oraz wypisz wymagania spełnione i brakujące. "
+        "Dodatkowo wygeneruj od 3 do 5 konkretnych pytań na rozmowę kwalifikacyjną. "
+        "Pytania powinny wynikać z brakujących kompetencji kandydata i pomagać rekruterowi "
+        "zweryfikować jego wiedzę lub doświadczenie. Jeśli nie ma wyraźnych luk, "
+        "przygotuj pytania sprawdzające najważniejsze wymagania stanowiska.\n\n"
+        f"WYMAGANIA STANOWISKOWE:\n{wymagania}\n\n"
+        f"TREŚĆ CV KANDYDATA:\n{tekst_cv}"
+    )
 
     wynik_ai: WynikAnalizyAI = structured_llm.invoke(prompt)
 
@@ -109,4 +120,5 @@ def analizuj_cv(tekst_cv: str, wymagania: str, api_key: str) -> dict:
         "oceny_czastkowe": {"Hard Skills (40%)": hard,"Doświadczenie (35%)": dosw,"Wykształcenie (15%)": wyksz,"Dodatkowe/Soft Skills (10%)": soft,},
         "spelnione_wymagania": wynik_ai.spelnione_wymagania,
         "brakujace_wymagania": wynik_ai.brakujace_wymagania,
+	"proponowane_pytania": wynik_ai.proponowane_pytania,
     }

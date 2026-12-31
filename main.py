@@ -148,6 +148,7 @@ def analizuj_i_zapisz_cv(dane: AnalizaCVRequest, db: Session = Depends(get_db)):
         oceny_czastkowe=wynik["oceny_czastkowe"],
         spelnione_wymagania=wynik["spelnione_wymagania"],
         brakujace_wymagania=wynik["brakujace_wymagania"],
+	proponowane_pytania=wynik["proponowane_pytania"],
     )
     db.add(nowa_aplikacja)
     db.commit()
@@ -241,6 +242,39 @@ def pobierz_aplikacje_dla_stanowiska(
         )
 
     return aplikacje
+
+@app.get("/stanowiska/{stanowisko_id}/statystyki")
+def pobierz_statystyki(stanowisko_id: int, db: Session = Depends(get_db)):
+    """Zwraca statystyki punktowe kandydatów dla wybranego stanowiska."""
+
+    stanowisko = db.query(Stanowisko).filter(
+        Stanowisko.id == stanowisko_id
+    ).first()
+
+    if not stanowisko:
+        raise HTTPException(status_code=404, detail="Wybrane stanowisko nie istnieje.")
+
+    aplikacje = db.query(AplikacjaCV).filter(
+        AplikacjaCV.stanowisko_id == stanowisko_id
+    ).all()
+
+    wyniki = [a.wynik_koncowy for a in aplikacje]
+    liczba = len(wyniki)
+
+    return {
+        "liczba_kandydatow": liczba,
+        "sredni_wynik": round(sum(wyniki) / liczba, 2) if liczba else 0,
+        "rozkład_punktowy": {
+            "0-49": sum(1 for w in wyniki if w < 50),
+            "50-74": sum(1 for w in wyniki if 50 <= w < 75),
+            "75-100": sum(1 for w in wyniki if w >= 75),
+        },
+        "kategorie": {
+            "Rekomendowany": sum(1 for a in aplikacje if a.kategoria == "Rekomendowany"),
+            "Częściowy match": sum(1 for a in aplikacje if a.kategoria == "Częściowy match"),
+            "Niedopasowany": sum(1 for a in aplikacje if a.kategoria == "Niedopasowany"),
+        }
+    }
 
 @app.patch("/aplikacje/{aplikacja_id}/status")
 def aktualizuj_status_kandydata(aplikacja_id: int, dane: StatusUpdate, db: Session = Depends(get_db)):

@@ -229,6 +229,43 @@ with tab_ocena:
             timeout=10
         )
         aplikacje = resp_aplikacje.json() if resp_aplikacje.status_code == 200 else []
+        # Statystyki rekrutacyjne dla wybranego stanowiska
+        resp_statystyki = requests.get(
+            f"{API_URL}/stanowiska/{wybrane_stanowisko['id']}/statystyki",
+            timeout=10
+        )
+
+        if resp_statystyki.status_code == 200:
+            statystyki = resp_statystyki.json()
+
+            st.subheader("📊 Analityka rekrutacyjna")
+
+            met1, met2 = st.columns(2)
+            met1.metric(
+                "Liczba kandydatów",
+                statystyki["liczba_kandydatow"]
+            )
+            met2.metric(
+                "Średni wynik dopasowania",
+                f"{statystyki['sredni_wynik']}%"
+            )
+
+            rozklad = statystyki["rozkład_punktowy"]
+
+            st.write("**Rozkład punktowy kandydatów:**")
+            st.bar_chart({
+                "Przedział": ["0–49%", "50–74%", "75–100%"],
+                "Liczba kandydatów": [
+                    rozklad["0-49"],
+                    rozklad["50-74"],
+                    rozklad["75-100"]
+                ]
+            }, x="Przedział", y="Liczba kandydatów")
+
+            st.write("**Liczba kandydatów w poszczególnych kategoriach:**")
+            st.write(statystyki["kategorie"])
+
+        st.divider()
 
         if not aplikacje:
             st.info("Brak ocenionych CV dla tego stanowiska.")
@@ -318,6 +355,16 @@ with tab_ocena:
                             st.write("Brak brakujących wymagań.")
 
                     st.divider()
+
+                    st.subheader("🎯 Proponowane pytania na rozmowę")
+
+                    pytania = wynik.get("proponowane_pytania") or []
+
+                    if pytania:
+                        for idx, pytanie in enumerate(pytania, start=1):
+                            st.write(f"**{idx}.** {pytanie}")
+                    else:
+                        st.info("Brak zapisanych pytań dla tego kandydata.")
 
                     aktualna_notatka = (wynik.get("notatka") or "").strip()
                     stan_edycji_klucz = f"edytuj_notatke_{app_id}"
